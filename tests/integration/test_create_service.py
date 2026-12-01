@@ -13,7 +13,8 @@ from infrahub_sdk.spec.object import ObjectFile
 from infrahub_sdk.testing.docker import TestInfrahubDockerClient
 from infrahub_sdk.testing.repository import GitRepo
 from infrahub_sdk.yaml import SchemaFile
-from service_catalog.business_impact import seed
+from service_catalog.business_impact import page_views, seed
+from service_catalog.business_impact.blast_radius import picker_entries
 from service_catalog.infrahub import get_client
 from service_catalog.protocols_async import (
     DcimInterface,
@@ -70,7 +71,8 @@ class TestServiceCatalog(TestInfrahubDockerClient):
         """Load the schema from the schema directory into the infrahub instance."""
         logger.info("Starting test: test_schema_load")
 
-        client_sync.schema.load(schemas=[item.content for item in schema_definition])
+        response = client_sync.schema.load(schemas=[item.content for item in schema_definition])
+        assert not response.errors, response.errors
         client_sync.schema.wait_until_converged(branch=default_branch)
 
     async def test_data_load(
@@ -274,6 +276,17 @@ class TestServiceCatalog(TestInfrahubDockerClient):
         assert len(proposed_changes) == 1, "Proposed change was not created"
         assert proposed_changes[0].source_branch.value == expected_branch_name
         assert proposed_changes[0].destination_branch.value == default_branch
+
+    def test_portal_order_is_not_a_maintenance_change(self, override_client: None, default_branch: str) -> None:
+        """The order placed by test_portal is a member of the service_request group, so the proposed change
+        picker of the business impact pages does not list it."""
+        page_views.read_proposed_changes.clear()
+        changes = page_views.read_proposed_changes(default_branch)
+        order_name = f"Implement service {PORTAL_SERVICE_IDENTIFIER.lower()}"
+
+        order = next(change for change in changes if change["name"] == order_name)
+        assert "service_request" in order["groups"]
+        assert order_name not in [entry.label for entry in picker_entries(changes)]
 
     def test_portal_order_merges(self, client_sync: InfrahubClientSync, default_branch: str) -> None:
         """The order placed by test_portal passes its pipeline, including the redundancy check, and merges.

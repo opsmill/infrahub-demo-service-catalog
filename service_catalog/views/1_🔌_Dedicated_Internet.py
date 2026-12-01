@@ -99,7 +99,7 @@ if submitted:
             "source_branch": branch_name,
             "description": "This request is coming from service catalog form!",
             "destination_branch": "main",
-            "tags": ["service_request"],
+            "member_of_groups": ["service_request"],
         }
 
         proposed_change_obj: CoreProposedChange = create_and_save(

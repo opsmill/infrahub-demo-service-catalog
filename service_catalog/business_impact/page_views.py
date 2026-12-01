@@ -83,22 +83,24 @@ def read_services(branch: str) -> dict[str, Any]:
     return with_footprints
 
 
-def _tag_names(node: Any) -> list[str]:  # noqa: ANN401 - an SDK node whose protocol has no `tags` field
-    tags = getattr(node, "tags", None)
-    peers = getattr(tags, "peers", None) or []
+def _group_names(node: Any) -> list[str]:  # noqa: ANN401 - an SDK node whose protocol has no `member_of_groups` field
+    groups = getattr(node, "member_of_groups", None)
+    peers = getattr(groups, "peers", None) or []
     return [str(peer.peer.name.value) for peer in peers]
 
 
 @st.cache_data(ttl=CACHE_TTL_S, show_spinner=False)
 def read_proposed_changes(branch: str) -> list[dict[str, Any]]:
-    """Open proposed changes with their name, source branch, state and tag names."""
-    nodes: list[Any] = infrahub.filter_nodes(kind=CoreProposedChange, filters={"state__value": "open"}, branch=branch)
+    """Open proposed changes with their name, source branch, state and the names of their groups."""
+    nodes: list[Any] = infrahub.filter_nodes(
+        kind=CoreProposedChange, filters={"state__value": "open"}, include=["member_of_groups"], branch=branch
+    )
     return [
         {
             "name": node.name.value,
             "source_branch": node.source_branch.value,
             "state": node.state.value,
-            "tags": _tag_names(node),
+            "groups": _group_names(node),
         }
         for node in nodes
     ]

@@ -364,9 +364,9 @@ def test_headline_caption_is_empty_for_current_network(current_network: Q1Data) 
 
 
 PROPOSED_CHANGES: list[dict[str, Any]] = [
-    {"name": "Implement service DI-3001", "source_branch": "order-di-3001", "tags": ["service_request"]},
-    {"name": "Paris router 1 maintenance", "source_branch": "maint-rb01-par01", "tags": []},
-    {"name": "Brussels switch 1 maintenance", "source_branch": "maint-sw01-bru01", "tags": []},
+    {"name": "Implement service DI-3001", "source_branch": "order-di-3001", "groups": ["service_request"]},
+    {"name": "Paris router 1 maintenance", "source_branch": "maint-rb01-par01", "groups": []},
+    {"name": "Brussels switch 1 maintenance", "source_branch": "maint-sw01-bru01", "groups": []},
 ]
 
 
