@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 import time
@@ -85,6 +86,16 @@ SEMAPHORE_URL = os.getenv("SEMAPHORE_URL", "http://localhost:3000")
 SEMAPHORE_ADMIN = os.getenv("SEMAPHORE_ADMIN", "admin")
 SEMAPHORE_ADMIN_PASSWORD = os.getenv("SEMAPHORE_ADMIN_PASSWORD", "semaphore")
 SEMAPHORE_PLAYBOOK_PATH = os.getenv("SEMAPHORE_PLAYBOOK_PATH", "/opt/semaphore/playbooks")
+
+# The Infrahub address and API token that the playbooks use. The local Semaphore container passes its own
+# INFRAHUB_ADDRESS and INFRAHUB_API_TOKEN to the playbooks (SEMAPHORE_FORWARDED_ENV_VARS in
+# docker-compose.override.yml), so a local installation leaves these two unset. A public sandbox sets both:
+# its pipeline makes the API token only after Semaphore has started, so `init-semaphore` writes the token
+# into the environment of the Semaphore project instead. They are read when the task runs, never as task
+# options, so the token is never shown in `invoke --help`.
+SEMAPHORE_INFRAHUB_VARIABLES = ("SEMAPHORE_INFRAHUB_ADDRESS", "SEMAPHORE_INFRAHUB_API_TOKEN")
+SEMAPHORE_DEFAULT_ENVIRONMENT = "Empty"
+SEMAPHORE_INFRAHUB_ENVIRONMENT = "Infrahub"
 
 # Repository that `sandbox-setup` registers read-only. A fork sets its own.
 INFRAHUB_REPO_URL = os.getenv("INFRAHUB_REPO_URL", "https://github.com/opsmill/infrahub-demo-service-catalog.git")
@@ -337,6 +348,55 @@ class _SemaphoreClient:
         print(f"  '{name}' created (id={rid}).")
         return rid
 
+    def create_or_update(self, list_url: str, name: str, payload: dict[str, object]) -> int:
+        """Create the resource named `name`, or replace the settings of the one that exists. Returns the resource id.
+
+        The output names the resource only: the payload can hold a token.
+        """
+        listed = self._client.get(list_url)
+        listed.raise_for_status()
+        items: list[dict[str, object]] = listed.json() or []
+        for item in items:
+            if item.get("name") == name:
+                rid = int(str(item["id"]))
+                self._client.put(f"{list_url}/{rid}", json={**payload, "id": rid}).raise_for_status()
+                print(f"  '{name}' updated (id={rid}).")
+                return rid
+
+        resp = self._client.post(list_url, json=payload)
+        resp.raise_for_status()
+        rid = int(resp.json()["id"])
+        print(f"  '{name}' created (id={rid}).")
+        return rid
+
+    def use_environment(self, template_url: str, env_id: int) -> None:
+        """Make the template at `template_url` use the environment `env_id`.
+
+        A template that an earlier run made keeps the environment it was made with, so a Semaphore set up
+        without the Infrahub variables and then with them would otherwise keep running without them.
+        """
+        resp = self._client.get(template_url)
+        resp.raise_for_status()
+        template: dict[str, object] = resp.json()
+        if template.get("environment_id") == env_id:
+            return
+        self._client.put(template_url, json={**template, "environment_id": env_id}).raise_for_status()
+        print(f"  '{template.get('name')}' now uses the environment id={env_id}.")
+
+
+def _semaphore_infrahub_env() -> dict[str, str] | None:
+    """The Infrahub address and token to write into the Semaphore project, or None to leave them to the container.
+
+    Both variables or neither: one without the other stops the task before it changes anything.
+    """
+    address, token = (os.getenv(name, "") for name in SEMAPHORE_INFRAHUB_VARIABLES)
+    if not address and not token:
+        return None
+    if not address or not token:
+        message = f"Set both {' and '.join(SEMAPHORE_INFRAHUB_VARIABLES)}, or neither of them"
+        raise Exit(message, code=1)
+    return {"INFRAHUB_ADDRESS": address, "INFRAHUB_API_TOKEN": token}
+
 
 @task(name="init-semaphore")
 def init_semaphore(
@@ -350,7 +410,12 @@ def init_semaphore(
 
     Fully idempotent — each resource is looked up by name before creation.
     Safe to run multiple times; existing resources are reused.
+
+    With SEMAPHORE_INFRAHUB_ADDRESS and SEMAPHORE_INFRAHUB_API_TOKEN set, the template uses the "Infrahub"
+    environment, which holds them, and a new run writes their current values into it. Without them, it
+    uses the "Empty" environment and the playbooks get the variables of the Semaphore container.
     """
+    infrahub_env = _semaphore_infrahub_env()
     print("=== Semaphore Init ===")
     api = _SemaphoreClient(url)
     api.wait_until_ready()
@@ -401,15 +466,28 @@ def init_semaphore(
     )
 
     print("Environment...")
-    env_id = api.find_or_create(
-        f"/api/project/{project_id}/environment",
-        f"/api/project/{project_id}/environment",
-        "Empty",
-        {"name": "Empty", "project_id": project_id, "json": "{}", "env": "{}"},
-    )
+    if infrahub_env is None:
+        env_id = api.find_or_create(
+            f"/api/project/{project_id}/environment",
+            f"/api/project/{project_id}/environment",
+            SEMAPHORE_DEFAULT_ENVIRONMENT,
+            {"name": SEMAPHORE_DEFAULT_ENVIRONMENT, "project_id": project_id, "json": "{}", "env": "{}"},
+        )
+    else:
+        # The token changes each time the sandbox is built again, so the values are written on every run
+        env_id = api.create_or_update(
+            f"/api/project/{project_id}/environment",
+            SEMAPHORE_INFRAHUB_ENVIRONMENT,
+            {
+                "name": SEMAPHORE_INFRAHUB_ENVIRONMENT,
+                "project_id": project_id,
+                "json": "{}",
+                "env": json.dumps(infrahub_env),
+            },
+        )
 
     print("Task template...")
-    api.find_or_create(
+    template_id = api.find_or_create(
         f"/api/project/{project_id}/templates",
         f"/api/project/{project_id}/templates",
         "Deploy",
@@ -424,6 +502,7 @@ def init_semaphore(
             "app": "ansible",
         },
     )
+    api.use_environment(f"/api/project/{project_id}/templates/{template_id}", env_id)
 
     print("=== Semaphore init complete ===")
 
@@ -505,6 +584,9 @@ def sandbox_setup(context: Context) -> None:
     - SEMAPHORE_URL, SEMAPHORE_ADMIN and SEMAPHORE_ADMIN_PASSWORD: the Semaphore to configure.
       Without SEMAPHORE_URL, Semaphore is left out. With it, SEMAPHORE_ADMIN_PASSWORD is required,
       so that the task never tries the published default password on a remote Semaphore.
+    - SEMAPHORE_INFRAHUB_ADDRESS and SEMAPHORE_INFRAHUB_API_TOKEN, optional, both or neither: the
+      Infrahub address and token that the playbooks use, written into the Semaphore project. Without
+      them, the playbooks use the variables of the Semaphore container.
 
     Steps: the repository, Semaphore, then `seed`. It loads no demo account: `bootstrap/permissions.yml`
     belongs to the local installation (`invoke init`), and the sandbox's visitor logins come from
@@ -517,6 +599,9 @@ def sandbox_setup(context: Context) -> None:
     if os.getenv("SEMAPHORE_URL") and not os.getenv("SEMAPHORE_ADMIN_PASSWORD"):
         message = "Sandbox setup failed. SEMAPHORE_URL is set: set SEMAPHORE_ADMIN_PASSWORD to the administrator password of that Semaphore"
         raise Exit(message, code=1)
+    # Checked here too, so that a missing variable stops the task before the repository is registered
+    if os.getenv("SEMAPHORE_URL"):
+        _semaphore_infrahub_env()
     print(f"Registering the repository {INFRAHUB_REPO_URL} ({INFRAHUB_REPO_REF})...")
     _register_repository()
     if os.getenv("SEMAPHORE_URL"):

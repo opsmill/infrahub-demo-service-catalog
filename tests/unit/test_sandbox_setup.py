@@ -7,6 +7,7 @@ client talks to a fake transport.
 from __future__ import annotations
 
 import importlib.util
+import json
 from unittest.mock import MagicMock
 
 import httpx
@@ -34,6 +35,8 @@ def steps(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     monkeypatch.setenv("INFRAHUB_ADDRESS", "https://infrahub.test")
     monkeypatch.delenv("SEMAPHORE_URL", raising=False)
     monkeypatch.delenv("SEMAPHORE_ADMIN_PASSWORD", raising=False)
+    for name in tasks.SEMAPHORE_INFRAHUB_VARIABLES:
+        monkeypatch.delenv(name, raising=False)
     return recorded
 
 
@@ -174,3 +177,147 @@ def test_stops_when_semaphore_never_answers_with_a_success_status(monkeypatch: p
 
     assert stopped.value.code == 1
     assert len(pauses) == 8
+
+
+INFRAHUB_FOR_SEMAPHORE = "http://infrahub:8000"
+GUEST_TOKEN = "18ecd758-0000-0000-0000-000000000000"
+
+
+@pytest.mark.parametrize("missing", list(tasks.SEMAPHORE_INFRAHUB_VARIABLES))
+def test_stops_with_only_one_of_the_semaphore_infrahub_variables(
+    steps: list[str], monkeypatch: pytest.MonkeyPatch, missing: str
+) -> None:
+    """The address without the token, or the token without the address, stops the task before the repository is registered."""
+    monkeypatch.setenv("SEMAPHORE_URL", SEMAPHORE_URL)
+    monkeypatch.setenv("SEMAPHORE_ADMIN_PASSWORD", "not-the-default")
+    for name in tasks.SEMAPHORE_INFRAHUB_VARIABLES:
+        if name != missing:
+            monkeypatch.setenv(name, "set")
+
+    with pytest.raises(Exit) as stopped:
+        tasks.sandbox_setup(_context())
+
+    assert stopped.value.code == 1
+    assert (
+        stopped.value.message
+        == "Set both SEMAPHORE_INFRAHUB_ADDRESS and SEMAPHORE_INFRAHUB_API_TOKEN, or neither of them"
+    )
+    assert steps == []
+
+
+class _FakeSemaphore:
+    """A Semaphore that keeps the resources it is sent, by list URL, and records the writes."""
+
+    def __init__(self) -> None:
+        self.items: dict[str, list[dict[str, object]]] = {}
+        self.writes: list[tuple[str, str, dict[str, object]]] = []
+        self.next_id = 1
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path in {"/api/ping", "/api/auth/login"}:
+            return httpx.Response(204)
+        if request.method == "GET":
+            list_url, _, rid = path.rpartition("/")
+            if rid.isdigit():
+                return httpx.Response(200, json=next(item for item in self.items[list_url] if item["id"] == int(rid)))
+            # Semaphore 2.17 answers null for a list with no item yet
+            return httpx.Response(200, content=json.dumps(self.items.get(path) or None).encode())
+        body = json.loads(request.content)
+        self.writes.append((request.method, path, body))
+        if request.method == "PUT":
+            list_url, _, rid = path.rpartition("/")
+            self.items[list_url] = [body if item["id"] == int(rid) else item for item in self.items[list_url]]
+            return httpx.Response(204)
+        created = {**body, "id": self.next_id}
+        self.next_id += 1
+        self.items.setdefault(path, []).append(created)
+        return httpx.Response(201, json=created)
+
+    def environment(self, name: str) -> dict[str, object]:
+        return next(item for item in self.items["/api/project/1/environment"] if item["name"] == name)
+
+    def template(self) -> dict[str, object]:
+        return next(item for item in self.items["/api/project/1/templates"] if item["name"] == "Deploy")
+
+
+@pytest.fixture
+def semaphore(monkeypatch: pytest.MonkeyPatch) -> _FakeSemaphore:
+    """`init_semaphore` talks to a fake Semaphore, with none of the Infrahub variables set."""
+    fake = _FakeSemaphore()
+    real_client = tasks._SemaphoreClient  # noqa: SLF001
+
+    def client(_url: str) -> tasks._SemaphoreClient:
+        api = real_client(SEMAPHORE_URL)
+        api._client = httpx.Client(base_url=SEMAPHORE_URL, transport=httpx.MockTransport(fake))  # noqa: SLF001
+        return api
+
+    monkeypatch.setattr(tasks, "_SemaphoreClient", client)
+    for name in tasks.SEMAPHORE_INFRAHUB_VARIABLES:
+        monkeypatch.delenv(name, raising=False)
+    return fake
+
+
+def test_local_semaphore_keeps_the_empty_environment(semaphore: _FakeSemaphore) -> None:
+    """Without the Infrahub variables, as in the local installation, the template uses an environment with no variable."""
+    tasks.init_semaphore(_context())
+
+    empty = semaphore.environment(tasks.SEMAPHORE_DEFAULT_ENVIRONMENT)
+    assert empty["env"] == "{}"
+    assert semaphore.template()["environment_id"] == empty["id"]
+    assert all(
+        item["name"] != tasks.SEMAPHORE_INFRAHUB_ENVIRONMENT for item in semaphore.items["/api/project/1/environment"]
+    )
+
+
+def test_sandbox_semaphore_gets_the_infrahub_address_and_token(
+    semaphore: _FakeSemaphore, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """With the Infrahub variables, the template uses an environment that holds them, and the token is never printed."""
+    monkeypatch.setenv("SEMAPHORE_INFRAHUB_ADDRESS", INFRAHUB_FOR_SEMAPHORE)
+    monkeypatch.setenv("SEMAPHORE_INFRAHUB_API_TOKEN", GUEST_TOKEN)
+
+    tasks.init_semaphore(_context())
+
+    environment = semaphore.environment(tasks.SEMAPHORE_INFRAHUB_ENVIRONMENT)
+    assert json.loads(str(environment["env"])) == {
+        "INFRAHUB_ADDRESS": INFRAHUB_FOR_SEMAPHORE,
+        "INFRAHUB_API_TOKEN": GUEST_TOKEN,
+    }
+    assert semaphore.template()["environment_id"] == environment["id"]
+    assert GUEST_TOKEN not in capsys.readouterr().out
+
+
+def test_a_new_run_writes_the_new_token(semaphore: _FakeSemaphore, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A sandbox built again has a new token: the next run replaces the one in Semaphore, in the same environment."""
+    monkeypatch.setenv("SEMAPHORE_INFRAHUB_ADDRESS", INFRAHUB_FOR_SEMAPHORE)
+    monkeypatch.setenv("SEMAPHORE_INFRAHUB_API_TOKEN", "old-token-0000-0000-000000000000")
+    tasks.init_semaphore(_context())
+    first = semaphore.environment(tasks.SEMAPHORE_INFRAHUB_ENVIRONMENT)
+
+    monkeypatch.setenv("SEMAPHORE_INFRAHUB_API_TOKEN", GUEST_TOKEN)
+    tasks.init_semaphore(_context())
+
+    second = semaphore.environment(tasks.SEMAPHORE_INFRAHUB_ENVIRONMENT)
+    assert second["id"] == first["id"]
+    assert json.loads(str(second["env"]))["INFRAHUB_API_TOKEN"] == GUEST_TOKEN
+    assert ("PUT", f"/api/project/1/environment/{first['id']}") in [
+        (method, path) for method, path, _ in semaphore.writes
+    ]
+    assert len([item for item in semaphore.items["/api/project/1/templates"] if item["name"] == "Deploy"]) == 1
+
+
+def test_a_template_made_without_the_infrahub_variables_moves_to_their_environment(
+    semaphore: _FakeSemaphore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A Semaphore set up first without the variables keeps its Deploy template, which then uses the "Infrahub" environment."""
+    tasks.init_semaphore(_context())
+    assert semaphore.template()["environment_id"] == semaphore.environment(tasks.SEMAPHORE_DEFAULT_ENVIRONMENT)["id"]
+
+    monkeypatch.setenv("SEMAPHORE_INFRAHUB_ADDRESS", INFRAHUB_FOR_SEMAPHORE)
+    monkeypatch.setenv("SEMAPHORE_INFRAHUB_API_TOKEN", GUEST_TOKEN)
+    tasks.init_semaphore(_context())
+
+    assert semaphore.template()["environment_id"] == semaphore.environment(tasks.SEMAPHORE_INFRAHUB_ENVIRONMENT)["id"]
+    assert semaphore.template()["playbook"] == "deploy.yml", "the other settings of the template are kept"
+    assert len([item for item in semaphore.items["/api/project/1/templates"] if item["name"] == "Deploy"]) == 1
