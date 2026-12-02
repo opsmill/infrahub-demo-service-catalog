@@ -43,7 +43,7 @@ if TYPE_CHECKING:
 CURRENT_NETWORK = "Current network"
 MAIN_BRANCH = "main"
 DEFAULT_CHANGE = "Paris router 1 maintenance"
-SERVICE_REQUEST_TAG = "service_request"
+SERVICE_REQUEST_GROUP = "service_request"
 
 ACTIVE = "active"
 # The tier names of data/10_customers_tiers.yml. The rule of each tier (`min_paths`) comes from the data,
@@ -440,16 +440,16 @@ def build_blast_radius(data: Mapping[str, object], main_data: Mapping[str, objec
 def picker_entries(proposed_changes: Iterable[Mapping[str, object]]) -> tuple[PickerEntry, ...]:
     """ "Current network" first, then open proposed changes in name order, without order requests.
 
-    Each dict carries `name`, `source_branch`, optional `state` and `tags` (tag names).
+    Each dict carries `name`, `source_branch`, optional `state` and `groups` (names of the groups it is a member of).
     """
     entries = []
     for change in proposed_changes:
-        name, branch, tags = change.get("name"), change.get("source_branch"), change.get("tags")
+        name, branch, groups = change.get("name"), change.get("source_branch"), change.get("groups")
         if not isinstance(name, str) or not isinstance(branch, str):
             continue
         if change.get("state", "open") != "open":
             continue
-        if isinstance(tags, (list, tuple, set)) and SERVICE_REQUEST_TAG in tags:
+        if isinstance(groups, (list, tuple, set)) and SERVICE_REQUEST_GROUP in groups:
             continue
         entries.append(PickerEntry(name, branch))
     entries.sort(key=lambda entry: entry.label)

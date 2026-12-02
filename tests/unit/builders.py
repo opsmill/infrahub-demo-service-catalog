@@ -62,14 +62,14 @@ def sdk_value(content: object) -> SimpleNamespace:
     return SimpleNamespace(value=content)
 
 
-def proposed_change(name: str, branch: str, tags: Collection[str] = ()) -> SimpleNamespace:
-    """An open proposed change as the SDK returns it, with its tag names."""
-    peers = [SimpleNamespace(peer=SimpleNamespace(name=sdk_value(tag))) for tag in tags]
+def proposed_change(name: str, branch: str, groups: Collection[str] = ()) -> SimpleNamespace:
+    """An open proposed change as the SDK returns it, with the names of its groups."""
+    peers = [SimpleNamespace(peer=SimpleNamespace(name=sdk_value(group))) for group in groups]
     return SimpleNamespace(
         name=sdk_value(name),
         source_branch=sdk_value(branch),
         state=sdk_value("open"),
-        tags=SimpleNamespace(peers=peers),
+        member_of_groups=SimpleNamespace(peers=peers),
     )
 
 

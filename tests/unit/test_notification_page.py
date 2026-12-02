@@ -194,10 +194,10 @@ def test_a_missing_failed_or_unreadable_file_has_its_notice(branch: str, notice:
 
 def test_change_options_leave_out_the_current_network_and_service_orders() -> None:
     changes = [
-        {"name": "Paris router 1 maintenance", "source_branch": "maint-rb01-par01", "tags": []},
-        {"name": "Implement service di-3001", "source_branch": "implement_di-3001", "tags": ["service_request"]},
-        {"name": "Brussels switch 1 maintenance", "source_branch": "maint-sw01-bru01", "tags": []},
-        {"name": "Merged change", "source_branch": "old", "state": "merged", "tags": []},
+        {"name": "Paris router 1 maintenance", "source_branch": "maint-rb01-par01", "groups": []},
+        {"name": "Implement service di-3001", "source_branch": "implement_di-3001", "groups": ["service_request"]},
+        {"name": "Brussels switch 1 maintenance", "source_branch": "maint-sw01-bru01", "groups": []},
+        {"name": "Merged change", "source_branch": "old", "state": "merged", "groups": []},
     ]
 
     assert [(entry.label, entry.branch) for entry in change_options(changes)] == [

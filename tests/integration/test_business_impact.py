@@ -322,7 +322,8 @@ class TestBusinessImpact(TestInfrahubDockerClient):  # noqa: PLR0904 - one test 
     def test_schema_load(
         self, client_sync: InfrahubClientSync, repository_schemas: list[SchemaFile], default_branch: str
     ) -> None:
-        client_sync.schema.load(schemas=[item.content for item in repository_schemas])
+        response = client_sync.schema.load(schemas=[item.content for item in repository_schemas])
+        assert not response.errors, response.errors
         client_sync.schema.wait_until_converged(branch=default_branch)
 
     async def test_data_load(
