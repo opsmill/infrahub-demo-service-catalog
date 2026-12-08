@@ -59,13 +59,13 @@ st.set_page_config(page_title="Customer Notification", page_icon="📣", layout=
 # Infrahub reads, cached for 10 seconds. Each returns plain data.
 
 
-@st.cache_data(ttl=CACHE_TTL_S, show_spinner=False)
+@infrahub.cache_local_read(ttl=CACHE_TTL_S)
 def read_affected_customers(branch: str) -> StoredArtifact | None:
     """The "Affected customers" artifact on `branch`: its status, and its content when it is Ready."""
     return read_stored_artifact(ARTIFACT_NAME, branch=branch)
 
 
-@st.cache_data(ttl=CACHE_TTL_S, show_spinner=False)
+@infrahub.cache_local_read(ttl=CACHE_TTL_S)
 def read_live_customers(branch: str) -> dict[str, Any]:
     """The "Affected customers" content for `branch`, computed now from the live data."""
     report: dict[str, Any] = infrahub.run_async(read_affected_report, branch)

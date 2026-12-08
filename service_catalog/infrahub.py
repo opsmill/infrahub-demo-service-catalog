@@ -5,7 +5,7 @@ import os
 import time
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, Any, ParamSpec, TypeVar
 from urllib.parse import urlencode
 
 import streamlit as st
@@ -21,6 +21,9 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
 T = TypeVar("T")
+P = ParamSpec("P")
+VISITOR_AUTH = os.getenv("PORTAL_VISITOR_AUTH") == "true"
+VISITOR_AUTH_FIELD = "infrahub_visitor_token"
 
 
 def get_instance_address() -> str:
@@ -34,9 +37,34 @@ def get_instance_address() -> str:
 
 
 @st.cache_resource
-def get_client(branch: str = "main") -> InfrahubClientSync:
-    address: str = get_instance_address()
+def _local_client(address: str, branch: str) -> InfrahubClientSync:
     return InfrahubClientSync(address=address, config=Config(default_branch=branch))
+
+
+def _client_config(branch: str = "main") -> Config:
+    if not VISITOR_AUTH:
+        return Config(default_branch=branch)
+    token = st.session_state.get(VISITOR_AUTH_FIELD)
+    if not token:
+        message = "An Infrahub visitor API token is required."
+        raise RuntimeError(message)
+    return Config(default_branch=branch, api_token=token)
+
+
+def get_client(branch: str = "main") -> InfrahubClientSync:
+    address = get_instance_address()
+    if VISITOR_AUTH:
+        return InfrahubClientSync(address=address, config=_client_config(branch))
+    return _local_client(address, branch)
+
+
+def cache_local_read(*, ttl: int) -> Callable[[Callable[P, T]], Callable[P, T]]:
+    def decorate(read: Callable[P, T]) -> Callable[P, T]:
+        if VISITOR_AUTH:
+            return read
+        return st.cache_data(ttl=ttl, show_spinner=False)(read)
+
+    return decorate
 
 
 @inject
@@ -257,6 +285,6 @@ def run_async(read: Callable[..., Awaitable[T]], *args: object) -> T:
     """`read(client, *args)` with an async Infrahub client, for code the page shares with the transforms."""
 
     async def run() -> T:
-        return await read(InfrahubClient(address=get_instance_address()), *args)
+        return await read(InfrahubClient(address=get_instance_address(), config=_client_config()), *args)
 
     return asyncio.run(run())
