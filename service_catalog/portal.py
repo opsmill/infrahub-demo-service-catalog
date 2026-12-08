@@ -17,7 +17,7 @@ if VISITOR_AUTH:
         key=VISITOR_AUTH_FIELD,
         help="Copy the guest API token from the public sandbox page.",
     )
-    if not st.session_state.get(VISITOR_AUTH_FIELD):
+    if not (st.session_state.get(VISITOR_AUTH_FIELD) or "").strip():
         st.info("Enter the sandbox's guest API token to open the Service Catalogue.")
         st.stop()
 

@@ -8,9 +8,10 @@ each active service (Infrahub's path traversal, `circuits.add_footprints`) and
 Infrahub generated; the page builds no copy of its own. Infrahub does not
 generate the CSV again when a circuit changes, so the page compares the stored
 CSV with the CSV of its own figures. When the CSV is missing or older, the
-page says so and offers a Regenerate button, the only request the page sends
-to Infrahub. Every Infrahub read sits in a `st.cache_data(ttl=10)` wrapper that
-returns plain data. The page has no input to edit.
+page says so and offers a Regenerate button, the only request the page sends to
+Infrahub. Every Infrahub read sits in a cache wrapper, active in local mode only,
+that returns plain data: with visitor auth on, each session reads with its own
+token and nothing is cached. The page has no input to edit.
 
 A switch shows one unit at a time: CAPEX (hardware, EUR one-time) or OPEX
 (circuits, EUR per month). From top to bottom: the CSV status when the CSV
@@ -84,7 +85,8 @@ logger = logging.getLogger(__name__)
 st.set_page_config(page_title="Cost of Service", page_icon="💶", layout="wide")
 
 
-# Infrahub reads, cached for 10 seconds. Each returns plain data.
+# Infrahub reads, each returning plain data. Cached for 10 seconds in local mode only: with visitor
+# auth on, every session reads Infrahub with its own token, so nothing is cached.
 
 
 @cache_local_read(ttl=CACHE_TTL_S)

@@ -6,8 +6,9 @@ changes read (`read_proposed_changes`) and the picker copy (`PICKER_HELP`,
 `PROPOSED_CHANGES_READ_ERROR`).
 
 Layout and copy only. Every figure comes from `blast_radius` and `single_points`;
-every Infrahub read sits in a `st.cache_data(ttl=10)` wrapper keyed by branch that returns
-plain data. The services read adds the footprint of each active service, the devices
+every Infrahub read sits in a cache wrapper, active in local mode only, keyed by
+branch, that returns plain data: with visitor auth on, each session reads with its own
+token and nothing is cached. The services read adds the footprint of each active service, the devices
 Infrahub's path traversal reaches from it, as the redundancy check does, so the pages and
 the check agree. The pages write nothing to Infrahub. No on-screen string uses the word "branch".
 """
@@ -70,7 +71,8 @@ def distinct_labels(options: list[tuple[str, str]]) -> dict[str, str]:
     return {(label if counts[label] == 1 else f"{label} ({key})"): key for label, key in options}
 
 
-# Infrahub reads, cached per branch for 10 seconds. Each returns plain data.
+# Infrahub reads, each returning plain data. Cached per branch for 10 seconds in local mode only:
+# with visitor auth on, every session reads Infrahub with its own token, so nothing is cached.
 # They call `infrahub.run_query`, `infrahub.run_async` and `infrahub.filter_nodes` through the module, so
 # tests can replace them.
 

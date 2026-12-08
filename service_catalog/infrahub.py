@@ -22,7 +22,25 @@ if TYPE_CHECKING:
 
 T = TypeVar("T")
 P = ParamSpec("P")
-VISITOR_AUTH = os.getenv("PORTAL_VISITOR_AUTH") == "true"
+
+
+def visitor_auth_flag(value: str | None) -> bool:
+    """`true` (in any case) turns visitor auth on; `false` or an unset value leaves the local mode.
+
+    Any other value stops the portal: a misspelled flag must not silently hand the visitors the
+    credentials of its container.
+    """
+    if value is None:
+        return False
+    lowered = value.strip().lower()
+    if lowered == "true":
+        return True
+    if lowered == "false":
+        return False
+    raise RuntimeError(f"PORTAL_VISITOR_AUTH must be 'true' or 'false', not {value!r}.")
+
+
+VISITOR_AUTH = visitor_auth_flag(os.getenv("PORTAL_VISITOR_AUTH"))
 VISITOR_AUTH_FIELD = "infrahub_visitor_token"
 
 
@@ -41,24 +59,28 @@ def _local_client(address: str, branch: str) -> InfrahubClientSync:
     return InfrahubClientSync(address=address, config=Config(default_branch=branch))
 
 
-def _client_config(branch: str = "main") -> Config:
-    if not VISITOR_AUTH:
-        return Config(default_branch=branch)
-    token = st.session_state.get(VISITOR_AUTH_FIELD)
+def _visitor_config(**settings: str) -> Config:
+    # Strip the token: a value of spaces is a paste mistake, not a credential
+    token = (st.session_state.get(VISITOR_AUTH_FIELD) or "").strip()
     if not token:
         message = "An Infrahub visitor API token is required."
         raise RuntimeError(message)
-    return Config(default_branch=branch, api_token=token)
+    return Config(api_token=token, **settings)
 
 
 def get_client(branch: str = "main") -> InfrahubClientSync:
     address = get_instance_address()
     if VISITOR_AUTH:
-        return InfrahubClientSync(address=address, config=_client_config(branch))
+        return InfrahubClientSync(address=address, config=_visitor_config(default_branch=branch))
     return _local_client(address, branch)
 
 
 def cache_local_read(*, ttl: int) -> Callable[[Callable[P, T]], Callable[P, T]]:
+    """Cache a read for `ttl` seconds in local mode only.
+
+    With visitor auth on, each session reads Infrahub with its own token, so reads are never cached.
+    """
+
     def decorate(read: Callable[P, T]) -> Callable[P, T]:
         if VISITOR_AUTH:
             return read
@@ -285,6 +307,12 @@ def run_async(read: Callable[..., Awaitable[T]], *args: object) -> T:
     """`read(client, *args)` with an async Infrahub client, for code the page shares with the transforms."""
 
     async def run() -> T:
-        return await read(InfrahubClient(address=get_instance_address(), config=_client_config()), *args)
+        address = get_instance_address()
+        client = (
+            InfrahubClient(address=address, config=_visitor_config())
+            if VISITOR_AUTH
+            else InfrahubClient(address=address)
+        )
+        return await read(client, *args)
 
     return asyncio.run(run())
