@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 from fast_depends import Provider, dependency_provider
+from streamlit import cache_data
 from streamlit.testing.v1 import AppTest
 
 from infrahub_sdk.client import InfrahubClient, InfrahubClientSync
@@ -280,7 +281,7 @@ class TestServiceCatalog(TestInfrahubDockerClient):
     def test_portal_order_is_not_a_maintenance_change(self, override_client: None, default_branch: str) -> None:
         """The order placed by test_portal is a member of the service_request group, so the proposed change
         picker of the business impact pages does not list it."""
-        page_views.read_proposed_changes.clear()
+        cache_data.clear()
         changes = page_views.read_proposed_changes(default_branch)
         order_name = f"Implement service {PORTAL_SERVICE_IDENTIFIER.lower()}"
 

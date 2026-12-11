@@ -7,8 +7,9 @@ with the artifact Infrahub stored on the proposed change's branch. When the
 stored artifact is missing, failed or older, the page says so and offers a
 Regenerate button, the only request the page sends to Infrahub. The notice
 and the grouping come from `service_catalog.business_impact.notification_view`.
-Every Infrahub read sits in a `st.cache_data(ttl=10)` wrapper that returns
-plain data. No on-screen string uses the word "branch".
+Every Infrahub read sits in a cache wrapper, active in local mode only, that returns
+plain data: with visitor auth on, each session reads with its own token and nothing
+is cached. No on-screen string uses the word "branch".
 """
 
 from __future__ import annotations
@@ -56,16 +57,17 @@ logger = logging.getLogger(__name__)
 st.set_page_config(page_title="Customer Notification", page_icon="📣", layout="wide")
 
 
-# Infrahub reads, cached for 10 seconds. Each returns plain data.
+# Infrahub reads, each returning plain data. Cached for 10 seconds in local mode only: with visitor
+# auth on, every session reads Infrahub with its own token, so nothing is cached.
 
 
-@st.cache_data(ttl=CACHE_TTL_S, show_spinner=False)
+@infrahub.cache_local_read(ttl=CACHE_TTL_S)
 def read_affected_customers(branch: str) -> StoredArtifact | None:
     """The "Affected customers" artifact on `branch`: its status, and its content when it is Ready."""
     return read_stored_artifact(ARTIFACT_NAME, branch=branch)
 
 
-@st.cache_data(ttl=CACHE_TTL_S, show_spinner=False)
+@infrahub.cache_local_read(ttl=CACHE_TTL_S)
 def read_live_customers(branch: str) -> dict[str, Any]:
     """The "Affected customers" content for `branch`, computed now from the live data."""
     report: dict[str, Any] = infrahub.run_async(read_affected_report, branch)

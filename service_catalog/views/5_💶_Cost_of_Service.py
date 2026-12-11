@@ -8,9 +8,10 @@ each active service (Infrahub's path traversal, `circuits.add_footprints`) and
 Infrahub generated; the page builds no copy of its own. Infrahub does not
 generate the CSV again when a circuit changes, so the page compares the stored
 CSV with the CSV of its own figures. When the CSV is missing or older, the
-page says so and offers a Regenerate button, the only request the page sends
-to Infrahub. Every Infrahub read sits in a `st.cache_data(ttl=10)` wrapper that
-returns plain data. The page has no input to edit.
+page says so and offers a Regenerate button, the only request the page sends to
+Infrahub. Every Infrahub read sits in a cache wrapper, active in local mode only,
+that returns plain data: with visitor auth on, each session reads with its own
+token and nothing is cached. The page has no input to edit.
 
 A switch shows one unit at a time: CAPEX (hardware, EUR one-time) or OPEX
 (circuits, EUR per month). From top to bottom: the CSV status when the CSV
@@ -68,7 +69,7 @@ from service_catalog.cost_of_service.view import (
     service_total,
     worked_example,
 )
-from service_catalog.infrahub import read_artifact, run_async, run_query
+from service_catalog.infrahub import cache_local_read, read_artifact, run_async, run_query
 
 QUERY_NAME = "cost_of_service"
 EXAMPLE_SERVICE = "DI-1001"
@@ -84,30 +85,31 @@ logger = logging.getLogger(__name__)
 st.set_page_config(page_title="Cost of Service", page_icon="💶", layout="wide")
 
 
-# Infrahub reads, cached for 10 seconds. Each returns plain data.
+# Infrahub reads, each returning plain data. Cached for 10 seconds in local mode only: with visitor
+# auth on, every session reads Infrahub with its own token, so nothing is cached.
 
 
-@st.cache_data(ttl=CACHE_TTL_S, show_spinner=False)
+@cache_local_read(ttl=CACHE_TTL_S)
 def read_cost_data() -> dict[str, Any]:
     """The stored query `cost_of_service` on main."""
     return run_query(QUERY_NAME, branch=MAIN_BRANCH)
 
 
-@st.cache_data(ttl=CACHE_TTL_S, show_spinner=False)
+@cache_local_read(ttl=CACHE_TTL_S)
 def read_circuit_data() -> dict[str, Any] | None:
     """The circuit query on main, or None when the circuit schema is not loaded."""
     data: dict[str, Any] | None = run_async(read_circuits, MAIN_BRANCH)
     return data
 
 
-@st.cache_data(ttl=CACHE_TTL_S, show_spinner=False)
+@cache_local_read(ttl=CACHE_TTL_S)
 def read_cost_inputs() -> dict[str, Any]:
     """The stored query and the circuit query on main, with the footprint of each active service."""
     data: dict[str, Any] = run_async(add_footprints, with_circuits(read_cost_data(), read_circuit_data()), MAIN_BRANCH)
     return data
 
 
-@st.cache_data(ttl=CACHE_TTL_S, show_spinner=False)
+@cache_local_read(ttl=CACHE_TTL_S)
 def read_cost_csv() -> str | None:
     """The "Cost of service" artifact content on main, or None when it is not generated yet."""
     return read_artifact(ARTIFACT_NAME, branch=MAIN_BRANCH)
