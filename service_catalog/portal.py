@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import streamlit as st
 
-from service_catalog.infrahub import VISITOR_AUTH, VISITOR_AUTH_FIELD
+from service_catalog.infrahub import VISITOR_AUTH, VISITOR_AUTH_FIELD, VISITOR_AUTH_REFUSED, token_refused
 from service_catalog.navigation import SECTIONS
 
 if VISITOR_AUTH:
@@ -29,4 +29,10 @@ pages = {
     for section, section_pages in SECTIONS.items()
 }
 
-st.navigation(pages).run()
+try:
+    st.navigation(pages).run()
+except Exception as error:
+    # A visitor's token that Infrahub refuses is expired or mistyped: say what to do, not a traceback
+    if not (VISITOR_AUTH and token_refused(error)):
+        raise
+    st.error(VISITOR_AUTH_REFUSED)

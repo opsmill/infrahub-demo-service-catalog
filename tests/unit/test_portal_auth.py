@@ -6,9 +6,11 @@ from types import ModuleType, SimpleNamespace
 from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, patch
 
+import httpx
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from infrahub_sdk.exceptions.factory import authentication_error_from_response
 from service_catalog import infrahub
 from service_catalog.business_impact import page_views
 
@@ -135,3 +137,63 @@ def test_business_impact_reads_of_one_branch_per_session(
 
     assert services == {"token": second_session_reads}
     assert [change["name"] for change in changes] == [second_session_reads]
+
+
+def _response(status: int, body: dict[str, Any] | None = None) -> httpx.Response:
+    return httpx.Response(status, json=body, request=httpx.Request("POST", "http://infrahub:8000/graphql"))
+
+
+def _graphql_error(status: int) -> Exception:
+    """What the SDK raises when Infrahub answers a GraphQL query with `status`, with the body Infrahub 1.12.5 sends."""
+    extensions = {"code": "AUTHENTICATION_REQUIRED", "http_status": status, "data": {}}
+    body = {"data": None, "errors": [{"message": "Invalid token", "extensions": extensions}]}
+    error: Exception = authentication_error_from_response(response=_response(status, body))
+    return error
+
+
+def _schema_read_error(status: int) -> httpx.HTTPStatusError:
+    """What the SDK raises when Infrahub answers a schema read with `status`, as a live Infrahub 1.12.5 does."""
+    response = _response(status)
+    return httpx.HTTPStatusError(f"Client error '{status}'", request=response.request, response=response)
+
+
+@pytest.mark.parametrize(
+    ("error", "refused"),
+    [
+        (_schema_read_error(401), True),
+        (_graphql_error(401), True),
+        (authentication_error_from_response(response=_response(401)), True),
+        (_schema_read_error(403), False),
+        (_graphql_error(403), False),
+        (RuntimeError("Infrahub is down"), False),
+    ],
+    ids=["schema-read-401", "graphql-401", "graphql-401-without-body", "schema-read-403", "graphql-403", "other"],
+)
+def test_a_refused_token_is_a_401_from_infrahub(error: Exception, refused: bool) -> None:
+    assert infrahub.token_refused(error) is refused
+
+
+def _open_request_pages_with_a_refused_token(monkeypatch: pytest.MonkeyPatch) -> list[AppTest]:
+    def refuse(**_: object) -> list[Any]:
+        raise _schema_read_error(401)
+
+    monkeypatch.setattr(infrahub, "filter_nodes", refuse)
+    apps = []
+    for button in ("service_requests", "dedicated_internet"):
+        app = AppTest.from_file(ENTRY)
+        app.session_state[infrahub.VISITOR_AUTH_FIELD] = "expired-token"
+        apps.append(app.run(timeout=30).button(key=button).click().run(timeout=30))
+    return apps
+
+
+def test_a_refused_visitor_token_shows_a_message_on_the_request_pages(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(infrahub, "VISITOR_AUTH", True)
+    for app in _open_request_pages_with_a_refused_token(monkeypatch):
+        assert not app.exception
+        assert [element.value for element in app.error] == [infrahub.VISITOR_AUTH_REFUSED]
+
+
+def test_a_refused_token_still_raises_in_local_mode(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(infrahub, "VISITOR_AUTH", False)
+    for app in _open_request_pages_with_a_refused_token(monkeypatch):
+        assert app.exception

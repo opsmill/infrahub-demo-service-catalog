@@ -8,12 +8,14 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Any, ParamSpec, TypeVar
 from urllib.parse import urlencode
 
+import httpx
 import streamlit as st
 from fast_depends import Depends, inject
 
 from infrahub_sdk import Config, InfrahubClient, InfrahubClientSync
 from infrahub_sdk.branch import BranchData  # noqa: TC001
 from infrahub_sdk.client import SchemaTypeSync  # noqa: TC001
+from infrahub_sdk.exceptions import AuthenticationError
 from infrahub_sdk.protocols import CoreArtifact, CoreArtifactDefinition
 from service_catalog.network import query_data
 
@@ -42,6 +44,20 @@ def visitor_auth_flag(value: str | None) -> bool:
 
 VISITOR_AUTH = visitor_auth_flag(os.getenv("PORTAL_VISITOR_AUTH"))
 VISITOR_AUTH_FIELD = "infrahub_visitor_token"
+VISITOR_AUTH_REFUSED = (
+    "Infrahub refused this token. Copy the current guest API token from the sandbox page and enter it again."
+)
+
+
+def token_refused(error: BaseException) -> bool:
+    """Whether Infrahub refused the token itself (unknown, expired or deleted), not a permission of a valid one.
+
+    The SDK raises `httpx.HTTPStatusError` for a schema read and `AuthenticationError` for a GraphQL query; the
+    latter declares its status only when the response body has one, so only a declared 403 is left out.
+    """
+    if isinstance(error, httpx.HTTPStatusError):
+        return error.response.status_code == httpx.codes.UNAUTHORIZED
+    return isinstance(error, AuthenticationError) and error.http_status != httpx.codes.FORBIDDEN
 
 
 def get_instance_address() -> str:
