@@ -7,7 +7,19 @@ from __future__ import annotations
 
 import streamlit as st
 
+from service_catalog.infrahub import VISITOR_AUTH, VISITOR_AUTH_FIELD, VISITOR_AUTH_REFUSED, token_refused
 from service_catalog.navigation import SECTIONS
+
+if VISITOR_AUTH:
+    st.sidebar.text_input(
+        "Infrahub visitor API token",
+        type="password",
+        key=VISITOR_AUTH_FIELD,
+        help="Copy the guest API token from the public sandbox page.",
+    )
+    if not (st.session_state.get(VISITOR_AUTH_FIELD) or "").strip():
+        st.info("Enter the sandbox's guest API token to open the Service Catalogue.")
+        st.stop()
 
 pages = {
     section: [
@@ -17,4 +29,10 @@ pages = {
     for section, section_pages in SECTIONS.items()
 }
 
-st.navigation(pages).run()
+try:
+    st.navigation(pages).run()
+except Exception as error:
+    # A visitor's token that Infrahub refuses is expired or mistyped: say what to do, not a traceback
+    if not (VISITOR_AUTH and token_refused(error)):
+        raise
+    st.error(VISITOR_AUTH_REFUSED)

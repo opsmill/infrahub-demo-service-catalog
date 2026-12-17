@@ -5,15 +5,17 @@ import os
 import time
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, Any, ParamSpec, TypeVar
 from urllib.parse import urlencode
 
+import httpx
 import streamlit as st
 from fast_depends import Depends, inject
 
 from infrahub_sdk import Config, InfrahubClient, InfrahubClientSync
 from infrahub_sdk.branch import BranchData  # noqa: TC001
 from infrahub_sdk.client import SchemaTypeSync  # noqa: TC001
+from infrahub_sdk.exceptions import AuthenticationError
 from infrahub_sdk.protocols import CoreArtifact, CoreArtifactDefinition
 from service_catalog.network import query_data
 
@@ -21,6 +23,41 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
 T = TypeVar("T")
+P = ParamSpec("P")
+
+
+def visitor_auth_flag(value: str | None) -> bool:
+    """`true` (in any case) turns visitor auth on; `false` or an unset value leaves the local mode.
+
+    Any other value stops the portal: a misspelled flag must not silently hand the visitors the
+    credentials of its container.
+    """
+    if value is None:
+        return False
+    lowered = value.strip().lower()
+    if lowered == "true":
+        return True
+    if lowered == "false":
+        return False
+    raise RuntimeError(f"PORTAL_VISITOR_AUTH must be 'true' or 'false', not {value!r}.")
+
+
+VISITOR_AUTH = visitor_auth_flag(os.getenv("PORTAL_VISITOR_AUTH"))
+VISITOR_AUTH_FIELD = "infrahub_visitor_token"
+VISITOR_AUTH_REFUSED = (
+    "Infrahub refused this token. Copy the current guest API token from the sandbox page and enter it again."
+)
+
+
+def token_refused(error: BaseException) -> bool:
+    """Whether Infrahub refused the token itself (unknown, expired or deleted), not a permission of a valid one.
+
+    The SDK raises `httpx.HTTPStatusError` for a schema read and `AuthenticationError` for a GraphQL query; the
+    latter declares its status only when the response body has one, so only a declared 403 is left out.
+    """
+    if isinstance(error, httpx.HTTPStatusError):
+        return error.response.status_code == httpx.codes.UNAUTHORIZED
+    return isinstance(error, AuthenticationError) and error.http_status != httpx.codes.FORBIDDEN
 
 
 def get_instance_address() -> str:
@@ -34,9 +71,38 @@ def get_instance_address() -> str:
 
 
 @st.cache_resource
-def get_client(branch: str = "main") -> InfrahubClientSync:
-    address: str = get_instance_address()
+def _local_client(address: str, branch: str) -> InfrahubClientSync:
     return InfrahubClientSync(address=address, config=Config(default_branch=branch))
+
+
+def _visitor_config(**settings: str) -> Config:
+    # Strip the token: a value of spaces is a paste mistake, not a credential
+    token = (st.session_state.get(VISITOR_AUTH_FIELD) or "").strip()
+    if not token:
+        message = "An Infrahub visitor API token is required."
+        raise RuntimeError(message)
+    return Config(api_token=token, **settings)
+
+
+def get_client(branch: str = "main") -> InfrahubClientSync:
+    address = get_instance_address()
+    if VISITOR_AUTH:
+        return InfrahubClientSync(address=address, config=_visitor_config(default_branch=branch))
+    return _local_client(address, branch)
+
+
+def cache_local_read(*, ttl: int) -> Callable[[Callable[P, T]], Callable[P, T]]:
+    """Cache a read for `ttl` seconds in local mode only.
+
+    With visitor auth on, each session reads Infrahub with its own token, so reads are never cached.
+    """
+
+    def decorate(read: Callable[P, T]) -> Callable[P, T]:
+        if VISITOR_AUTH:
+            return read
+        return st.cache_data(ttl=ttl, show_spinner=False)(read)
+
+    return decorate
 
 
 @inject
@@ -257,6 +323,12 @@ def run_async(read: Callable[..., Awaitable[T]], *args: object) -> T:
     """`read(client, *args)` with an async Infrahub client, for code the page shares with the transforms."""
 
     async def run() -> T:
-        return await read(InfrahubClient(address=get_instance_address()), *args)
+        address = get_instance_address()
+        client = (
+            InfrahubClient(address=address, config=_visitor_config())
+            if VISITOR_AUTH
+            else InfrahubClient(address=address)
+        )
+        return await read(client, *args)
 
     return asyncio.run(run())

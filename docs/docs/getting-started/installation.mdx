@@ -196,6 +196,8 @@ Infrahub imports the repository from the committed `main` branch of your checkou
 
 ### Build the demo on an Infrahub that already runs
 
+For a public sandbox, set `PORTAL_VISITOR_AUTH=true` on the portal container and point `INFRAHUB_ADDRESS` at its Infrahub instance. Visitors copy the guest API token from the sandbox page and enter it in the portal sidebar. The portal uses that token for the visitor's session.
+
 To load the demo into an empty Infrahub that runs elsewhere, for example a public sandbox, point the variables at it and run `sandbox-setup`:
 
 ```shell
