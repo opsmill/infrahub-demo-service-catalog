@@ -59,6 +59,28 @@ uv run invoke test-integration              # requires Docker; --tier=core defau
 uv run invoke test-integration --tier=full  # adds the extended tier
 ```
 
+### Run the Backstage Portal
+
+```bash
+invoke backstage-install                 # once
+invoke backstage-build && invoke start   # as part of the stack
+invoke backstage                         # or as a dev server, hot reload
+invoke backstage-test
+```
+
+See `dev/guides/backstage.md`. The `backstage/` workspace is Node/TypeScript
+with its own yarn, prettier and eslint; `invoke lint` does not cover it.
+
+The Infrahub integration comes from the infrahub-backstage packages on npm
+(`@opsmill/backstage-plugin-catalog-backend-module-infrahub`,
+`-scaffolder-backend-module-infrahub` and `-catalog-module-infrahub`). The
+panels that read this demo's schema and the `/racks` page are in
+`backstage/plugins/infrahub-panels`. `packages/app` and `packages/backend` hold
+only Otter-net's own branding and the lines that install them. The portal is
+branded as Otter-net, the demo's fictional ISP. The brand colours are in
+`packages/app/src/modules/theme/brand.ts`, and the panels take their colours
+from the MUI palette.
+
 ### Seed the Business Impact Demo
 
 ```bash
