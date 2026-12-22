@@ -6,10 +6,6 @@ spec:
   data:
     - name: "automated_dedicated_internet"
     - name: "generic_devices"
----
-apiVersion: infrahub.app/v1
-kind: Object
-spec:
-  kind: BuiltinTag
-  data:
+    - name: "affected_customers_report"
+    - name: "cost_of_service_report"
     - name: "service_request"

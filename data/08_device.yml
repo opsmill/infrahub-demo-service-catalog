@@ -13,6 +13,7 @@ spec:
       rack: bru01-ra
       position: 2
       rack_face: front
+      description: "Brussels switch 1"
       location: bru01
       status: active
       object_template: "Generic switch"
@@ -22,6 +23,7 @@ spec:
       rack: bru01-ra
       position: 4
       rack_face: front
+      description: "Brussels switch 2"
       location: bru01
       status: active
       object_template: "Generic switch"
@@ -31,6 +33,7 @@ spec:
       rack: par01-ra
       position: 2
       rack_face: front
+      description: "Paris switch 1"
       location: par01
       status: active
       object_template: "Generic switch"
@@ -40,6 +43,7 @@ spec:
       rack: par01-ra
       position: 4
       rack_face: front
+      description: "Paris switch 2"
       location: par01
       status: active
       object_template: "Generic switch"
@@ -89,6 +93,7 @@ spec:
       rack: bru01-ra
       position: 8
       rack_face: front
+      description: "Brussels edge router 1"
       location: bru01
       status: active
       index: 1
@@ -98,6 +103,7 @@ spec:
       rack: bru01-ra
       position: 10
       rack_face: rear
+      description: "Brussels edge router 2"
       location: bru01
       status: active
       index: 2
@@ -107,6 +113,7 @@ spec:
       rack: par01-ra
       position: 8
       rack_face: front
+      description: "Paris edge router 1"
       location: par01
       status: active
       index: 1
@@ -116,6 +123,7 @@ spec:
       rack: par01-ra
       position: 10
       rack_face: rear
+      description: "Paris edge router 2"
       location: par01
       status: active
       index: 2

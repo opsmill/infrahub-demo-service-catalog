@@ -1,34 +1,34 @@
 ---
 title: How to Install the Service Catalog Demo
-description: Set up the Service Catalog demo environment with Infrahub and Streamlit to enable self-service network provisioning.
+description: Set up the Service Catalog demo environment with Infrahub and Streamlit for self-service network provisioning.
 ---
 
 import ReferenceLink from "../../src/components/Card";
 
-This guide walks you through installing the Service Catalog demo, which demonstrates how to build a self-service portal on top of Infrahub's source of truth system. By the end of this guide, you'll have a working environment where users can request network services through a web interface.
+This guide explains how to install the Service Catalog demo, a self-service portal built on Infrahub's source of truth. By the end of the guide, you can request network services through a web interface.
 
 <ReferenceLink title="Need help or have questions? Join our Discord community for support!" url="https://discord.gg/opsmill" openInNewTab/>
 
 ## What you'll achieve
 
-After completing this installation:
+After completing this installation, you will have:
 
-- **Infrahub instance** running with network infrastructure data
-- **Service Catalog portal** accessible for requesting services
-- **Demo data** loaded including locations, devices, and network resources
-- **Git integration** configured for infrastructure as code workflows
-- **Semaphore automation** ready to deploy configurations to network devices
+- A running **Infrahub instance** with network infrastructure data
+- A **Service Catalog portal** for requesting services
+- Loaded **demo data**, including locations, devices and network resources
+- Configured **Git integration** for infrastructure-as-code workflows
+- **Semaphore automation** for deploying configurations to network devices
 
 ## Prerequisites
 
-Before you get started, make sure you have these tools installed:
+Before you begin, install these tools:
 
 ### Required software
 
 - 🐳 **Docker**: Container runtime for running Infrahub and its dependencies
     - [Docker Desktop](https://docs.docker.com/desktop/) for local development
     - Or Docker Engine on a Linux VM for server deployments
-    - Minimum 4GB RAM allocated to Docker
+    - At least 4 GB of RAM allocated to Docker
 
 - 🐍 **uv**: Fast Python package and project manager
     - Install via the [official installation guide](https://docs.astral.sh/uv/getting-started/installation/)
@@ -46,7 +46,7 @@ Before you get started, make sure you have these tools installed:
 
 ### Step 1: Clone the repository
 
-First, download the demo code from GitHub. This repository contains all the necessary configuration files, schemas, and demo data.
+Download the demo code from GitHub. This repository contains the configuration files, schemas and demo data.
 
 ```shell
 git clone https://github.com/opsmill/infrahub-demo-service-catalog.git
@@ -74,12 +74,12 @@ export INFRAHUB_API_TOKEN="06438eb2-8019-4776-878c-0941b1f1d1ec"
 #### Understanding the variables
 
 - **`INFRAHUB_ADDRESS`**: The URL where Infrahub's API is accessible
-    - Default uses `localhost:8000` for local development
-    - Change this if running Infrahub on a different host or port
+    - The default is `localhost:8000` for local development
+    - Change this if you run Infrahub on a different host or port
 
 - **`INFRAHUB_API_TOKEN`**: Authentication token for API access
-    - The demo uses a pre-configured token for convenience
-    - In production, use secure token generation and storage
+    - The demo uses a token configured in advance
+    - In production, generate and store tokens securely
 
 ### Step 3: Install Python dependencies
 
@@ -97,12 +97,12 @@ This command:
 - Sets up development tools (pytest, ruff, mypy)
 
 :::note First time using uv?
-uv automatically manages virtual environments. All subsequent commands should be run with `uv run` prefix to ensure they use the correct environment.
+uv automatically manages virtual environments. Run all subsequent commands with the `uv run` prefix so that they use the correct environment.
 :::
 
 ### Step 4: Start the application stack
 
-Launch Infrahub and the Service Catalog using Docker Compose. This single command starts multiple services.
+Launch Infrahub and the Service Catalog using Docker Compose. This command starts several services.
 
 ```shell
 uv run invoke start
@@ -111,11 +111,13 @@ uv run invoke start
 :::important Why Use Invoke?
 The `invoke start` command is a wrapper that:
 
-- Ensures the correct Docker Compose configuration is used
+- Uses the correct Docker Compose configuration
 - Mounts the `service_catalog` module into the Infrahub container
 - Starts Infrahub, the Streamlit application, and Semaphore
 - Sets up networking between containers
 :::
+
+The Service Catalog portal and Semaphore run from published images, `registry.opsmill.io/opsmill/infrahub-demo-service-catalog-streamlit:main` and `registry.opsmill.io/opsmill/infrahub-demo-service-catalog-semaphore:main`, which `invoke start` pulls. The Semaphore image holds the playbooks of the `ansible` folder. To build both images from your checkout instead, run `uv run invoke start --build`, or set `INFRAHUB_SERVICE_CATALOG_BUILD=true`. The build mounts the `service_catalog` and `ansible` folders, so your edits to the portal and the playbooks appear without rebuilding. To run other images, set `STREAMLIT_IMAGE` or `SEMAPHORE_IMAGE`.
 
 #### What gets started
 
@@ -130,7 +132,7 @@ This command launches:
 
 ### Step 5: Initialize the demo environment
 
-Once Infrahub is up and running, initialize the demo by loading the repository, permissions, and seeding Semaphore.
+Once Infrahub is running, initialize the demo by loading the repository and permissions, then seeding Semaphore.
 
 ```shell
 uv run invoke init
@@ -138,13 +140,13 @@ uv run invoke init
 
 This single command performs three things:
 
-1. **Seeds Semaphore** with the project, SSH key, repository, inventory, environment, and task template (idempotent — safe to run multiple times)
-2. **Loads the repository** configuration from `bootstrap/repository.yaml` into Infrahub — a read-write `CoreRepository` that references the local checkout mounted at `/upstream` in the container
-3. **Loads permissions** from `bootstrap/permissions.yml`, creating an operator account (`john` / `infrahub`) with permissions to manage repositories, merge branches, and review proposed changes
+1. **Seeds Semaphore** with the project, SSH key, repository, inventory, environment, and task template (idempotent: you can run it more than once)
+2. **Loads the repository** configuration from `bootstrap/repository.yaml` into Infrahub. It is a read-write `CoreRepository` that references the local checkout mounted at `/upstream` in the container
+3. **Loads permissions** from `bootstrap/permissions.yml`, creating an operator account (`john` / `infrahub`) with permissions to manage repositories, merge branches, and review proposed changes, and a change manager account (`emma` / `infrahub`) that approves and merges proposed changes and changes no other data
 
 #### What the repository provides
 
-Once Infrahub imports the repository, it picks up:
+Once Infrahub imports the repository, it loads:
 
 - **Generator Scripts**: Python code that automates service provisioning
 - **Configuration Templates**: Jinja2 templates for device configurations
@@ -169,15 +171,71 @@ The schema uses a hierarchical structure:
 - Everything is version-controlled and auditable
 :::
 
+Infrahub also loads three service tiers (Gold, Silver, Bronze), four customers, friendly device names such as "Paris edge router 1", and a list price for each device type from the repository. Step 6 adds the upstream circuits used to calculate the cost of service. After `invoke init` there are no services yet: you create them by ordering through the portal or by running Step 6.
+
+### Step 6: Seed the business impact demo (optional)
+
+Run this step only for the [business impact](../business-impact/overview.mdx) pages. You do not need it for the service request walkthrough.
+
+```shell
+uv run invoke seed
+```
+
+The command uses the `INFRAHUB_ADDRESS` and `INFRAHUB_API_TOKEN` variables from Step 2 and takes a few minutes. It runs these steps in order:
+
+1. Waits until Infrahub has imported the repository and the repository is in sync. This import includes the tiers, customers, `business_impact_services` query and generator definition. If the last repository import failed, the command asks Infrahub to import the last commit again. It then sets the descriptions that the Infrahub web interface shows for the redundancy check, generator, artifact definitions and stored queries. Next, it loads the circuit schema, the **Circuit** item of the **Device Management** menu, and an upstream circuit with a monthly cost for each edge router. These circuits provide data for the cost of service. A repository import that runs while the circuit schema loads can fail, so the command waits again until the repository is in sync
+2. Creates twelve Dedicated Internet services in Paris and Brussels on `main`, each with a customer and a tier, and runs the provisioning generator for each one. It then gives the three Paris Gold services a second path through the other Paris switch and edge router, generates the "Cost of service" artifact, and creates the `gold-outreach` webhook, inactive, with a placeholder CRM URL
+3. Opens three maintenance proposed changes: "Paris router 1 maintenance", "Brussels switch 1 maintenance" and "New York router 1 maintenance"
+4. Waits for each proposed change pipeline to finish
+
+You can run it again. It creates only the services, second paths, webhook and proposed changes that are missing, and changes a description only when it differs. It runs the provisioning generator again for every service, sets the devices to maintenance again on their branches, and waits for the pipelines again. A webhook that already exists keeps its URL and its active setting.
+
+:::note The repository is imported from `main`
+Infrahub imports the repository from the committed `main` branch of your checkout. A feature that is not on `main` yet, such as a branch that has not been merged, is not imported, and `invoke seed` then waits until it times out.
+:::
+
+### Build the demo on an Infrahub that already runs
+
+To load the demo into an empty Infrahub that runs elsewhere, for example a public sandbox, point the variables at it and run `sandbox-setup`:
+
+```shell
+export INFRAHUB_ADDRESS=https://infrahub.example.com
+export INFRAHUB_API_TOKEN=<token>
+export SEMAPHORE_URL=https://semaphore.example.com
+export SEMAPHORE_ADMIN_PASSWORD=<password>
+uv run invoke sandbox-setup
+```
+
+`sandbox-setup` starts no container and loads no demo account: the `john` and `emma` accounts of Step 5 belong to the local installation, and a sandbox gets its visitor logins from its pipeline. It registers the repository read-only from GitHub, configures Semaphore, then runs the same steps as Step 6. You can run it again: registering the repository sets its location and ref again, and the other steps create only what is missing.
+
+| Variable | Default | Effect |
+|---|---|---|
+| `INFRAHUB_REPO_URL` | `https://github.com/opsmill/infrahub-demo-service-catalog.git` | Repository to register. Set it to register a fork |
+| `INFRAHUB_REPO_REF` | `main` | Git ref of that repository |
+| `SEMAPHORE_URL` | not set | Semaphore to configure. Without it, Semaphore is left out |
+| `SEMAPHORE_ADMIN` | `admin` | Semaphore administrator login |
+| `SEMAPHORE_ADMIN_PASSWORD` | not set | Semaphore administrator password. Required when `SEMAPHORE_URL` is set. `invoke init` uses `semaphore` for the local container |
+| `SEMAPHORE_PLAYBOOK_PATH` | `/opt/semaphore/playbooks` | Folder of the playbooks in the Semaphore container |
+| `SEMAPHORE_INFRAHUB_ADDRESS` | not set | Infrahub address that the playbooks use, as Semaphore reaches it. Set it together with `SEMAPHORE_INFRAHUB_API_TOKEN` |
+| `SEMAPHORE_INFRAHUB_API_TOKEN` | not set | API token that the playbooks use. Read access is enough. Every user of the Semaphore project can read it, so use a token that may be shown, such as the published token of a sandbox visitor login. Set it together with `SEMAPHORE_INFRAHUB_ADDRESS` |
+
+Run Semaphore from its published image, described above: it holds the playbooks. The playbooks read the Infrahub address and token from the `INFRAHUB_ADDRESS` and `INFRAHUB_API_TOKEN` variables that Semaphore passes to them. The image does not set these. Give them to Semaphore in one of two ways:
+
+- Set `SEMAPHORE_INFRAHUB_ADDRESS` and `SEMAPHORE_INFRAHUB_API_TOKEN` when you run `sandbox-setup`. It writes them into the "Infrahub" environment of the Semaphore project, and running it again writes the current values. Use this when the token is made after Semaphore starts, as in a public sandbox.
+- Set both variables on the Semaphore container, and set `SEMAPHORE_FORWARDED_ENV_VARS` to `["INFRAHUB_ADDRESS","INFRAHUB_API_TOKEN"]`, as `docker-compose.override.yml` does for the local container.
+
+When both are set, the values of the "Infrahub" environment win, because Semaphore adds them after the variables of the container. Running `sandbox-setup` without the two variables switches the Deploy template back to the "Empty" environment.
+
 ## Verify your installation
 
-Confirm everything is working by accessing both interfaces:
+Confirm that everything works by accessing all three interfaces:
 
 ### Infrahub web UI
 
 - **URL**: [http://localhost:8000](http://localhost:8000)
 - **Admin account**: `admin` / `infrahub`
 - **Operator account**: `john` / `infrahub` (limited permissions)
+- **Change manager account**: `emma` / `infrahub` (approves and merges proposed changes; changes no other data)
 - **What to Check**:
     - Navigate to the Schema page to see loaded models
     - Check the Objects page to verify demo data is present
@@ -191,6 +249,7 @@ Confirm everything is working by accessing both interfaces:
     - Home page displays available services
     - Service request forms are accessible
     - No connection errors appear
+    - After Step 6, the "Planned maintenance" page shows "3 Gold services for Helix Health and Northbank have fewer separate paths during this change" for "Paris router 1 maintenance"
 
 ### Semaphore automation UI
 
@@ -206,9 +265,14 @@ Confirm everything is working by accessing both interfaces:
 
 ### Services won't start
 
-- Ensure Docker is running and has sufficient resources
+- Confirm that Docker is running and has enough resources
 - Check for port conflicts (3000, 8000, 8501, 5432, 6379)
 - Run `uv run invoke destroy` then `uv run invoke start` to reset
+
+### The portal image does not pull
+
+- `invoke start` keeps the copy of the image that is already on your machine when the registry is not reachable
+- Without a local copy, run `uv run invoke start --build` to build the portal from your checkout
 
 ### Schema load fails
 
@@ -219,7 +283,7 @@ Confirm everything is working by accessing both interfaces:
 
 - Verify environment variables are set correctly
 - Check firewall rules if running on a remote server
-- Ensure all containers are running: `docker compose ps`
+- Confirm that all containers are running: `docker compose ps`
 
 ## Next steps
 
