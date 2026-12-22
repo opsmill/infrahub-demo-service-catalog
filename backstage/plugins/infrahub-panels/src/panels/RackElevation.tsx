@@ -4,8 +4,11 @@ import {
   Progress,
   ResponseErrorPanel,
 } from '@backstage/core-components';
-import { useInfrahubNode, useInfrahubQuery } from '../client';
-import { useKindColours } from '../colours';
+import {
+  useInfrahubNode,
+  useInfrahubQuery,
+  useKindColours,
+} from '@opsmill/backstage-plugin-catalog-module-infrahub';
 
 /**
  * The racks at a site and what is mounted in them. `rack` sits alongside a

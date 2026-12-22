@@ -15,8 +15,9 @@
 # Alternatively, there is also a multi-stage Dockerfile documented here:
 # https://backstage.io/docs/deployment/docker#multi-stage-build
 
-# Node 22 to match the host toolchain the bundle is built with.
-FROM node:22-trixie-slim
+# Node 24, the version infrahub-backstage and Backstage 1.57 support, to
+# match the host toolchain the bundle is built with.
+FROM node:24-trixie-slim
 
 # Install sqlite3 dependencies. You can skip this if you don't use sqlite3 in the image,
 # in which case you should also move better-sqlite3 to "devDependencies" in package.json.

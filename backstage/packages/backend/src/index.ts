@@ -7,10 +7,6 @@
  */
 
 import { createBackend } from '@backstage/backend-defaults';
-import {
-  infrahubActionsModule,
-  infrahubCatalogModule,
-} from '@opsmill/backstage-plugin-infrahub-backend';
 
 const backend = createBackend();
 
@@ -23,7 +19,12 @@ backend.add(import('@backstage/plugin-scaffolder-backend-module-github'));
 backend.add(
   import('@backstage/plugin-scaffolder-backend-module-notifications'),
 );
-backend.add(infrahubActionsModule);
+// The Infrahub scaffolder actions: infrahub:graphql:execute,
+// infrahub:generators:await, infrahub:catalog:refresh and the others listed in
+// the package README.
+backend.add(
+  import('@opsmill/backstage-plugin-scaffolder-backend-module-infrahub'),
+);
 
 // techdocs plugin
 backend.add(import('@backstage/plugin-techdocs-backend'));
@@ -39,7 +40,11 @@ backend.add(import('@backstage/plugin-catalog-backend'));
 backend.add(
   import('@backstage/plugin-catalog-backend-module-scaffolder-entity-model'),
 );
-backend.add(infrahubCatalogModule);
+// Reads Infrahub into the catalog, as set under infrahub.catalog in
+// app-config.yaml, and generates a template for each service kind.
+backend.add(
+  import('@opsmill/backstage-plugin-catalog-backend-module-infrahub'),
+);
 
 // See https://backstage.io/docs/features/software-catalog/configuration#subscribing-to-catalog-errors
 backend.add(import('@backstage/plugin-catalog-backend-module-logs'));

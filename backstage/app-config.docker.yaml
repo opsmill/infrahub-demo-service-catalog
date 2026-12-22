@@ -20,9 +20,14 @@ proxy:
   endpoints:
     # Lets the visual panels query Infrahub from the browser: the token stays in
     # the backend, and the browser talks to same-origin Backstage.
-    '/infrahub':
-      target: ${INFRAHUB_ADDRESS}
+    # The panels send each query to <proxy>/infrahub/graphql/<branch>.
+    # The demo reuses the backend token here. Outside a demo, give
+    # the proxy a token of its own, from an Infrahub account that can only
+    # read: any signed-in user can send a mutation through this endpoint.
+    '/infrahub/graphql':
+      target: ${INFRAHUB_ADDRESS}/graphql
       allowedMethods: [POST]
+      credentials: require
       headers:
         X-INFRAHUB-KEY: ${INFRAHUB_API_TOKEN}
 

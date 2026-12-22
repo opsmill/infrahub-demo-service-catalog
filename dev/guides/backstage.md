@@ -40,37 +40,38 @@ governs what is committed there. Nothing in it is Python.
 
 ## How this is packaged
 
-The Infrahub integration lives in plugins rather than in the app, so it can be
-installed rather than copied:
+The Infrahub integration comes from the
+[infrahub-backstage](https://github.com/opsmill/infrahub-backstage) packages,
+installed from npm. The portal uses three of them:
 
-| Package | Role | Holds |
+| Package | Installed in | Provides |
 | --- | --- | --- |
-| `plugins/infrahub-common` | isomorphic | The annotation names and the default branch -- both sides need them, and a string that has to match across a process boundary is what drifts when it is written twice |
-| `plugins/infrahub-node` | node library | `infrahubQuery`, `infrahubGet`, `readInfrahubConfig`, `mapLimit`, `awaitGenerators`. Knows nothing about any particular schema, so any backend module can build on it |
-| `plugins/infrahub` | frontend plugin | The panels, pages, branch picker, `useInfrahubQuery` and the React Flow wrapper |
-| `plugins/infrahub-backend` | backend modules | `infrahubCatalogModule` (the entity provider) and `infrahubActionsModule` (the three scaffolder actions) |
+| `@opsmill/backstage-plugin-catalog-backend-module-infrahub` | `packages/backend` | The entity provider that reads `infrahub.catalog`, and a generated create and change template for each service kind |
+| `@opsmill/backstage-plugin-scaffolder-backend-module-infrahub` | `packages/backend` | The scaffolder actions the generated templates run, among them `infrahub:graphql:execute`, `infrahub:generators:await` and `infrahub:catalog:refresh` |
+| `@opsmill/backstage-plugin-catalog-module-infrahub` | `packages/app` | The Trace tab, the Resource pools card, the proposed change card, the branch picker, and the hooks and graph component the portal's own panels use |
 
-`packages/app` and `packages/backend` hold only what is genuinely this demo's:
-the Otter-net theme and branding, the sidebar, the home page, and the two lines
-that add the modules.
+The package READMEs are the configuration reference. The packages target
+Backstage 1.57.3 and Node 24 or 26, so the portal is on the same versions
+(`backstage.json`, `packages/backend/Dockerfile`).
 
-All four plugins build to a publishable `dist` with type declarations, are
-Apache-2.0, are scoped `@opsmill/backstage-plugin-infrahub-*`, and carry a
-README written for someone installing them. The app consumes them as workspace
-dependencies, which is exactly how an outside consumer would, so the extraction
-cannot silently rot.
+The portal's own panels, for this demo's DCIM and IPAM schema, are in
+`plugins/infrahub-panels`, a private workspace package. The infrahub-backstage
+README says that views which read a particular schema belong in the app, so
+they are not in the published packages. They are built on
+`useInfrahubQuery`, `useInfrahubNode`, `InfrahubGraph`, `useKindColours` and
+`useStatusColours` from the catalog frontend module.
 
-The two backend modules are added separately rather than as one default export,
-because a consumer may want the scaffolder actions without the provider, or the
-other way round:
+`packages/app` and `packages/backend` hold only what is this demo's own: the
+Otter-net theme and branding, the sidebar, the home page, and the lines that
+install the packages.
 
-```ts
-backend.add(infrahubCatalogModule);
-backend.add(infrahubActionsModule);
-```
-
-`infrahub:catalog:refresh` is the one coupling between them -- it asks the
-provider to read now -- so it needs the catalog module installed.
+The root `package.json` pins the `@backstage/cli-module-*` packages and
+`@backstage/cli-defaults` under `resolutions`, to the versions of Backstage
+1.57.3. Without the pins, Yarn resolves newer versions from the next Backstage
+release, which need a newer `@backstage/cli-node` than `@backstage/cli`
+0.36.8, and every `backstage-cli` command then fails at start-up with
+`Cannot read properties of undefined (reading 'join')`. Remove the pins when
+the portal moves to the next Backstage release.
 
 ### The provider takes its mapping from config
 
@@ -110,30 +111,26 @@ who configures different types needs the panels retargeted to match. That needs
 no code: every entity extension's `filter` is configurable from
 `app-config.yaml`.
 
-### How the frontend plugin stays reusable
+### Colours follow the theme
 
-A plugin cannot import the app's theme, which is what forces the layering: the
-plugin decides which *role* a colour plays and the app's theme decides what that
-role looks like. `useKindColours` maps roles onto `palette.primary`, `info`,
-`success`, `warning` and `secondary`; `useStatusColours` uses Backstage's own
-`palette.status`, which exists for exactly this. So the Otter-net theme fills
-those slots and a rack elevation comes out on-brand without the plugin knowing
-Otter-net exists -- and an app that installs no theme still gets MUI's defaults,
-which are distinct enough to read.
+The panels decide which role a colour plays, and the app's theme decides what
+that role looks like. `useKindColours` maps roles onto `palette.primary`,
+`info`, `success`, `warning` and `secondary`; `useStatusColours` uses
+Backstage's `palette.status`. The Otter-net theme fills those slots, so the
+rack elevation and the other panels use the Otter-net colours. `cellRole(state)`
+in the IP allocation panel says what an address cell means, and the component
+maps it to a colour.
 
-The same split shows up twice more, and it is worth copying: `roleFor(kind)`
-classifies an Infrahub kind by namespace and `cellRole(state)` says what an
-address cell *means*. Both are pure and tested; neither knows a colour. The
-components do the mapping.
-
-`react-router-dom` is a **peer** dependency, not a regular one. Resolved as a
-regular dependency it lands on v7 while Backstage is on v6, which is a second
-router instance rather than a lint gripe.
+`react-router-dom` is a peer dependency of `plugins/infrahub-panels`, not a
+regular one. As a regular dependency it resolves to v7 while Backstage is on
+v6, and the app then has two router instances.
 
 ## Visual panels and pages
 
-Everything visual lives in the frontend plugin,
-`backstage/plugins/infrahub/src/`; `packages/app/src/App.tsx` installs it.
+The Trace tab and the Resource pools card come from
+`@opsmill/backstage-plugin-catalog-module-infrahub`. The other panels and the
+`/racks` page are in `backstage/plugins/infrahub-panels/src/`.
+`packages/app/src/App.tsx` installs both.
 
 Panels attached to catalog entities:
 
@@ -169,8 +166,11 @@ stays the same size whatever the rack count is. Three things follow from that:
 The URL owns the selection (`/racks?rack=bru01-ra`), which makes an elevation a
 shareable link.
 
-Panels reach Infrahub from the browser through the Backstage `proxy` plugin,
-which injects the API token. Each finds its Infrahub node through the
+Panels reach Infrahub from the browser through the Backstage `proxy` plugin, at
+the `/infrahub/graphql` endpoint, which adds the API token. The demo uses the
+backend token for the proxy too. Outside a demo, the proxy needs a token of its
+own from an Infrahub account that can only read, because any signed-in user can
+send a mutation through the proxy. Each finds its Infrahub node through the
 `infrahub.opsmill.com/id` annotation the provider puts on every entity, which is
 why they work for any service kind.
 
@@ -209,12 +209,11 @@ matter:
 
 ### Tests
 
-`yarn test` covers the GraphQL client's error and timeout handling, the branch
-store, the prefix arithmetic (including octet boundaries and the top of the
-address space), rack capacity, the trace graph's via-site rule, and the
-provider's mapping, template generation and collision warning. The panels
-themselves are thin renderers over those functions, which is why the logic is
-extracted rather than inlined.
+`yarn test` covers the prefix arithmetic of the IP allocation panel (including
+octet boundaries and the top of the address space), rack capacity, the rack
+picker's option list, and that the app renders. The tests of the entity
+provider, the scaffolder actions, the Trace tab and the branch picker are in
+the infrahub-backstage repository.
 
 ## Things worth knowing
 

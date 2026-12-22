@@ -3,8 +3,12 @@ import {
   Progress,
   ResponseErrorPanel,
 } from '@backstage/core-components';
-import { useInfrahubNode, useInfrahubQuery } from '../client';
-import { useKindColours, useStatusColours } from '../colours';
+import {
+  useInfrahubNode,
+  useInfrahubQuery,
+  useKindColours,
+  useStatusColours,
+} from '@opsmill/backstage-plugin-catalog-module-infrahub';
 
 /** The prefix and addresses this service holds, found by traversal. */
 const QUERY = `

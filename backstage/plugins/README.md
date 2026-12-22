@@ -1,9 +1,10 @@
-# The Plugins Folder
+# The plugins folder
 
-This is where your own plugins and their associated modules live, each in a
-separate folder of its own.
+`infrahub-panels` holds the Otter-net portal's own Infrahub panels and the
+`/racks` page. They read this demo's DCIM and IPAM schema, so they are part of
+the portal rather than of a published package.
 
-If you want to create a new plugin here, go to your project root directory, run
-the command `yarn new`, and follow the on-screen instructions.
-
-You can also check out existing plugins on [the plugin marketplace](https://backstage.io/plugins)!
+The rest of the Infrahub integration comes from the
+[infrahub-backstage](https://github.com/opsmill/infrahub-backstage) packages,
+installed from npm. `dev/guides/backstage.md` at the repository root lists
+them.

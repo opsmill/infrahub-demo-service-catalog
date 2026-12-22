@@ -155,9 +155,14 @@ proxy:
   endpoints:
     # Lets the visual panels query Infrahub from the browser: the token stays in
     # the backend, and the browser talks to same-origin Backstage.
-    '/infrahub':
-      target: ${INFRAHUB_ADDRESS}
+    # The panels send each query to <proxy>/infrahub/graphql/<branch>.
+    # The demo reuses the backend token here. Outside a demo, give
+    # the proxy a token of its own, from an Infrahub account that can only
+    # read: any signed-in user can send a mutation through this endpoint.
+    '/infrahub/graphql':
+      target: ${INFRAHUB_ADDRESS}/graphql
       allowedMethods: [POST]
+      credentials: require
       headers:
         X-INFRAHUB-KEY: ${INFRAHUB_API_TOKEN}
 
@@ -198,11 +203,32 @@ infrahub:
   address: ${INFRAHUB_ADDRESS}
   token: ${INFRAHUB_API_TOKEN}
 
+  # The Trace tab of @opsmill/backstage-plugin-catalog-module-infrahub draws
+  # these kinds, up to two relationships away from the service.
+  panels:
+    trace:
+      targetKinds:
+        - DcimDevice
+        - DcimInterface
+        - IpamVLAN
+        - IpamPrefix
+        - IpamIPAddress
+        - LocationSite
+      # A device reached through a location is every device there, not part
+      # of the service, so the trace stops at these kinds.
+      skipThroughKinds:
+        - LocationCountry
+        - LocationMetro
+        - LocationSite
+        - LocationRack
+
   # Which Infrahub kinds become which catalog entities. Nothing here lists
   # fields: each kind's own Infrahub schema decides what its entity says, so
   # adding an attribute in Infrahub needs no change here.
   catalog:
     system: infrahub-services
+    # The default, written out so the backend does not warn that it is unset.
+    owner: user:default/guest
     kinds:
       - kind: LocationSite
         entity: Resource

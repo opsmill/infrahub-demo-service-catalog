@@ -8,7 +8,7 @@ import {
 } from '@backstage/core-components';
 import { NavContentBlueprint } from '@backstage/plugin-app-react';
 import { SidebarLogo } from './SidebarLogo';
-import { BranchPicker } from '@opsmill/backstage-plugin-infrahub';
+import { BranchPicker } from '@opsmill/backstage-plugin-catalog-module-infrahub';
 import DnsIcon from '@material-ui/icons/Dns';
 import MenuIcon from '@material-ui/icons/Menu';
 import SearchIcon from '@material-ui/icons/Search';

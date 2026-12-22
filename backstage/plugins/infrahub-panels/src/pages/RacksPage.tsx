@@ -11,7 +11,7 @@ import {
   ResponseErrorPanel,
   SupportButton,
 } from '@backstage/core-components';
-import { useInfrahubQuery } from '../client';
+import { useInfrahubQuery } from '@opsmill/backstage-plugin-catalog-module-infrahub';
 import { Rack, RACK_FIELDS, RackNode } from '../panels/RackElevation';
 
 /**

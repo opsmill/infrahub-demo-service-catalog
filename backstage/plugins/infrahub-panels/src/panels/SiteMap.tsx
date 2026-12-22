@@ -3,8 +3,13 @@ import {
   Progress,
   ResponseErrorPanel,
 } from '@backstage/core-components';
-import { useInfrahubNode, useInfrahubQuery } from '../client';
-import { GraphEdge, GraphNode, InfrahubGraph } from './graph';
+import {
+  useInfrahubNode,
+  useInfrahubQuery,
+  GraphEdge,
+  GraphNode,
+  InfrahubGraph,
+} from '@opsmill/backstage-plugin-catalog-module-infrahub';
 
 /** What a site holds: the kit in it, and the services delivered from it. */
 const QUERY = `

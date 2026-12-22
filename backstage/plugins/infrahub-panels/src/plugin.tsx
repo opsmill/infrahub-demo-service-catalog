@@ -10,19 +10,11 @@ import {
 } from '@backstage/plugin-catalog-react/alpha';
 
 /**
- * Visual panels over Infrahub. Each is filtered to the entity kind whose data
- * it can actually draw, so a panel never appears on a page with nothing to show.
+ * The panels that read this demo's DCIM and IPAM schema. Each is filtered to
+ * the entity kind whose data it can draw, so a panel never appears on a page
+ * with nothing to show. The Trace tab and the Resource pools card come from
+ * `@opsmill/backstage-plugin-catalog-module-infrahub`.
  */
-
-const serviceTraceTab = EntityContentBlueprint.make({
-  name: 'service-trace',
-  params: {
-    path: '/trace',
-    title: 'Trace',
-    filter: 'kind:component',
-    loader: () => import('./panels/ServiceTrace').then(m => <m.ServiceTrace />),
-  },
-});
 
 const siteMapTab = EntityContentBlueprint.make({
   name: 'site-map',
@@ -74,18 +66,6 @@ const prefixMapCard = EntityCardBlueprint.make({
   },
 });
 
-const poolUtilisationCard = EntityCardBlueprint.make({
-  name: 'pool-utilisation',
-  params: {
-    // A compact summary, so it belongs beside About rather than at the bottom
-    // of the page under the relations graph.
-    type: 'info',
-    filter: { kind: 'system' },
-    loader: () =>
-      import('./panels/PoolUtilisation').then(m => <m.PoolUtilisation />),
-  },
-});
-
 /**
  * A standalone page, with its own nav entry and no catalog entity behind it.
  * The right shape for a view that only needs to query Infrahub.
@@ -104,20 +84,18 @@ const racksPage = PageBlueprint.make({
  * Its own plugin rather than a module extension, so the page gets the default
  * page id for the plugin and therefore a sidebar entry.
  */
-export const infrahubPlugin = createFrontendPlugin({
+export const infrahubPanelsPlugin = createFrontendPlugin({
   pluginId: 'infrahub',
   extensions: [racksPage],
 });
 
-export const infrahubModule = createFrontendModule({
+export const infrahubPanelsModule = createFrontendModule({
   pluginId: 'catalog',
   extensions: [
-    serviceTraceTab,
     siteMapTab,
     rackElevationTab,
     rackCard,
     devicePortsCard,
     prefixMapCard,
-    poolUtilisationCard,
   ],
 });
